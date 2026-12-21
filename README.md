@@ -1,6 +1,6 @@
 # Retail Intelligence & Graph Analytics
 
-A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** M1.1 architecture and ingestion design is documented; infrastructure and ingestion implementation have not started. Dataset redistribution rights remain an open legal gate.
+A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** M1.2 ClickHouse infrastructure is running locally with empty databases; ingestion and analytical models have not started. Dataset redistribution rights remain an open legal gate.
 
 The selected primary source is the **Google Merchandise Store Google Analytics 360 legacy sample**: `bigquery-public-data.google_analytics_sample.ga_sessions_*`, 2016-08-01–2017-08-01. This is Universal Analytics data, not GA4.
 
@@ -22,9 +22,25 @@ The reconstruction misses 42 reported transactions in 38 sessions. Financial mea
 | M4 — BI | Visitor/funnel, recorded-sales and graph dashboards with metric definitions and quality exclusions |
 | M5 — MCP + AI Analyst | Governed read-only tools over validated metrics and graphs, evidence-backed answers and missing-data handling |
 
-A/B treatment-effect conclusions require verified random assignment and exposure; the sample does not establish that a valid experiment is present. See the [M1.1 design](docs/m1-architecture-and-ingestion-design.md) for proposed versions, private ingestion/pilot design, resources and M2 evaluation gates. M1.2 will create the dedicated `retail-intelligence-network` bridge for ClickHouse only; it has not been created.
+A/B treatment-effect conclusions require verified random assignment and exposure; the sample does not establish that a valid experiment is present. See the [M1.1 design](docs/m1-architecture-and-ingestion-design.md) for proposed versions, private ingestion/pilot design, resources and M2 evaluation gates. M1.2 creates the dedicated `retail-intelligence-network` bridge for ClickHouse only; other services remain deferred.
 
 Profitability, margin, inventory/replenishment, household analytics and resolved-person identity require additional authorized data and are optional future extensions. They are outside the active roadmap. No synthetic extension is authorized by this milestone.
+
+## Local ClickHouse (M1.2)
+
+See [operations and verification](docs/m1-clickhouse-operations.md). Native ARM64 ClickHouse 26.3.81.11 is digest-pinned; HTTP/native ports bind only to `127.0.0.1:28123` / `127.0.0.1:29000`. The `bronze`, `silver` and `gold` databases are empty. No BigQuery source data has been loaded.
+
+```sh
+scripts/clickhouse.sh up
+scripts/clickhouse.sh status
+scripts/clickhouse.sh sql --query 'SELECT version(), currentUser()'
+# Interrupts/recreates this project's container to verify volume persistence:
+scripts/clickhouse.sh smoke
+# Removes this project's container/network, retains volumes:
+scripts/clickhouse.sh down
+```
+
+Credentials are generated once under ignored `private/clickhouse/`; keep that directory private and backed up. No `.env` password interpolation is required. Future Bronze ingestion starts with one complete session-payload table; child projections belong in Silver.
 
 ## M0 documentation and reproduction
 
@@ -47,4 +63,4 @@ Live profiling is opt-in and requires an authorized existing GCP project. Read t
 
 The dataset listing references [Google Terms of Service](https://policies.google.com/terms). [Google Marketplace platform terms](https://cloud.google.com/terms/marketplace/launcher) and applicable service/listing conditions also require review; no unrestricted dataset redistribution license has been verified. See the [terms review and open legal gate](reports/m0-source-selection.md#source-terms-and-redistribution-uncertainty).
 
-Raw data, extracts, credentials and private execution evidence are excluded from Git. Preserve ignored local `data/` and `reports/google-merchandise-profile-results/` files, especially the cumulative ledger. Publish reviewed aggregate findings and original code/SQL, not source rows, visitor IDs, GCLIDs, project/account configuration or job metadata. No infrastructure has been deployed for this project; no dbt models, source extraction, synthetic retail data or production deployment is claimed.
+Raw data, extracts, credentials and private execution evidence are excluded from Git. Preserve ignored local `data/` and `reports/google-merchandise-profile-results/` files, especially the cumulative ledger. Publish reviewed aggregate findings and original code/SQL, not source rows, visitor IDs, GCLIDs, project/account configuration or job metadata. M0 did not deploy infrastructure. M1.2 adds local ClickHouse only; no dbt models, source extraction, synthetic retail data or production deployment is claimed.
