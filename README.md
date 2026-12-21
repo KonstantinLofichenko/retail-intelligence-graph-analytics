@@ -1,6 +1,6 @@
 # Retail Intelligence & Graph Analytics
 
-A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** Implementation has not started; dataset redistribution rights remain an open legal gate.
+A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** M1.1 architecture and ingestion design is documented; infrastructure and ingestion implementation have not started. Dataset redistribution rights remain an open legal gate.
 
 The selected primary source is the **Google Merchandise Store Google Analytics 360 legacy sample**: `bigquery-public-data.google_analytics_sample.ga_sessions_*`, 2016-08-01–2017-08-01. This is Universal Analytics data, not GA4.
 
@@ -17,10 +17,12 @@ The reconstruction misses 42 reported transactions in 38 sessions. Financial mea
 | Milestone | Selected-source scope |
 |---|---|
 | M1 — Warehouse | Source-preserving GA360 sessions/hits/products; visitor and purchase-event grains; NUMERIC money, schema drift and reconciliation flags |
-| M2 — Analytics | Visitor-level RFM/cohorts, funnels, baskets, ABC-XYZ/ADI and observed-sales baselines |
+| M2 — Analytics | Visitor-level RFM/cohorts, product analytics/funnels, baskets, ABC-XYZ/ADI, observed-sales baselines and experimental statistics/A/B testing methodology |
 | M3 — Graph | Visitor–session–product behavior and purchase graphs, product affinity and recommendations with chronological evaluation |
 | M4 — BI | Visitor/funnel, recorded-sales and graph dashboards with metric definitions and quality exclusions |
 | M5 — MCP + AI Analyst | Governed read-only tools over validated metrics and graphs, evidence-backed answers and missing-data handling |
+
+A/B treatment-effect conclusions require verified random assignment and exposure; the sample does not establish that a valid experiment is present. See the [M1.1 design](docs/m1-architecture-and-ingestion-design.md) for proposed versions, private ingestion/pilot design, resources and M2 evaluation gates. M1.2 will create the dedicated `retail-intelligence-network` bridge for ClickHouse only; it has not been created.
 
 Profitability, margin, inventory/replenishment, household analytics and resolved-person identity require additional authorized data and are optional future extensions. They are outside the active roadmap. No synthetic extension is authorized by this milestone.
 
@@ -45,4 +47,4 @@ Live profiling is opt-in and requires an authorized existing GCP project. Read t
 
 The dataset listing references [Google Terms of Service](https://policies.google.com/terms). [Google Marketplace platform terms](https://cloud.google.com/terms/marketplace/launcher) and applicable service/listing conditions also require review; no unrestricted dataset redistribution license has been verified. See the [terms review and open legal gate](reports/m0-source-selection.md#source-terms-and-redistribution-uncertainty).
 
-Raw data, extracts, credentials and private execution evidence are excluded from Git. Preserve ignored local `data/` and `reports/google-merchandise-profile-results/` files, especially the cumulative ledger. Publish reviewed aggregate findings and original code/SQL, not source rows, visitor IDs, GCLIDs, project/account configuration or job metadata. No infrastructure, dbt models, synthetic data or production deployment is claimed by this milestone.
+Raw data, extracts, credentials and private execution evidence are excluded from Git. Preserve ignored local `data/` and `reports/google-merchandise-profile-results/` files, especially the cumulative ledger. Publish reviewed aggregate findings and original code/SQL, not source rows, visitor IDs, GCLIDs, project/account configuration or job metadata. No infrastructure has been deployed for this project; no dbt models, source extraction, synthetic retail data or production deployment is claimed.

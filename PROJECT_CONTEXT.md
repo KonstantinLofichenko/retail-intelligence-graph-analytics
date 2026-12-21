@@ -5,7 +5,7 @@
 **Prepared:** 2026-12-19
 **Owner:** Konstantin (Konst), Data Engineer
 **Updated:** 2026-12-21
-**Status:** M0 Dataset Discovery and Assessment technically complete. Google Merchandise Store selected; redistribution rights remain unresolved. M1–M5 implementation has not started.
+**Status:** M0 Dataset Discovery and Assessment technically complete. Google Merchandise Store selected; redistribution rights remain unresolved. M1.1 architecture and ingestion design documented; infrastructure, ingestion and M2–M5 remain unstarted.
 
 This document consolidates the relevant discussions about the new retail platform, the earlier Marketplace Sales Planning & Demand Forecasting Platform concept, related retail analytics ideas, and useful experience from existing portfolio projects. It is intended to be uploaded into the new ChatGPT project's sources and used as a living reference. It is a structured synthesis, not a verbatim transcript of every historical conversation.
 
@@ -162,6 +162,8 @@ Model tables at selected-source grains: visitor, session, hit, reconstructed pur
 | ABC-XYZ / ADI | SKU contribution, variability and intermittent observed sales | 52 complete weeks, zero-filled observed absence; no inventory availability assumption |
 | Visitor-level RFM | Recency, event frequency and recorded monetary value | Pseudonymous fullVisitorId, reconstructed event key; no household/person claim |
 | Visitor cohorts | First observed purchase, repeat purchasing and observed retention | Finite observation window and unequal follow-up |
+| Product analytics | Visitor/session/SKU views, carts, checkout, purchase conversion and engagement | Explicit event grain, denominators, observation windows and missing-product handling |
+| Experimental statistics / A/B testing | Hypotheses, power/MDE, effect sizes, confidence intervals, SRM and treatment-effect validation | Methods/data-readiness module; real causal claims require verified randomized assignment and exposure, not merely experiment fields |
 | Funnels / journeys | Views, carts, purchase events and observed 30-day media paths | Pacific boundary and censoring flags; descriptive attribution only |
 | Product affinity | Multi-SKU baskets, co-purchases and graph recommendations | Valid SKU/event keys, minimum support and chronological holdouts |
 | Observed-sales forecasting | Weekly SKU/category baseline experiments | Sparse series and category drift; no robust annual seasonality or unconstrained-demand claim |
@@ -259,14 +261,16 @@ The six milestone names and sequence below come from the December 19 proposal. D
 | --- | --- | --- |
 | M0 — Dataset Discovery and Assessment | **Technical tasks complete**: source selection, reproducible profiling, metric contracts, quality/feasibility and publication review | Final source decision and assessed evidence documented; redistribution-license clearance remains open. Compose/CI infrastructure is deferred, not claimed complete. |
 | M1 — Analytical warehouse | GA360 sessions, nested hits/products, visitors and reconstructed purchase events in Bronze/Silver/Gold | Idempotent ingest; schema drift; validated keys; NUMERIC money; explicit missing-payload/reconciliation flags and source traceability |
-| M2 — Visitor and retail analytics | Visitor-level RFM/cohorts, funnels, observed journeys, baskets, ABC-XYZ/ADI and observed-sales baselines | Accepted M0 formulas/denominators; quality exclusions; chronological evaluation; no unsupported profitability or inventory metrics |
+| M2 — Visitor, product and retail analytics | Visitor-level RFM/cohorts, product funnels/engagement, journeys, baskets, ABC-XYZ/ADI, observed-sales baselines and experimental statistics/A/B testing methodology | Accepted M0 contracts; quality exclusions and chronological evaluation; verified assignment/exposure required for real experiments; no unsupported profitability, inventory or causal claims |
 | M3 — Graph analytics | Neo4j projection/loading, product similarity, communities and recommendations, visitor similarity | Re-runnable graph load, graph quality checks, versioned GDS results, baseline/evaluation, export to ClickHouse |
 | M4 — BI dashboards | Metabase analytics over retail marts and graph-enriched data | Visitor/funnel, recorded-sales and graph dashboard definitions; period/segment filters; grain-specific totals and visible reconciliation limitations |
 | M5 — MCP + AI Analyst | Governed tools and LLM-powered analytics | Read-only selected-source metrics/graphs; limits and logging; SQL/Cypher-verified answers; explicit refusal of unavailable financial, household and inventory metrics |
 
 M2 may evaluate observed weekly sales baselines within the validated history. Inventory, replenishment, profitability and marketplace allocation remain optional future extensions requiring additional data and approval; they are not active M1–M5 deliverables.
 
-Progress status: M0 technical discovery/assessment is complete, supported by numbered SQL, aggregate reports and mocked profiler tests. Dataset redistribution rights remain open. No warehouse, dbt, graph, dashboard, MCP or infrastructure milestone is complete.
+M1.1 design is documented in [architecture and ingestion design](docs/m1-architecture-and-ingestion-design.md). It proposes native ARM64 pins, the dedicated `retail-intelligence-network` bridge for M1.2, private pilot extraction and SQLFluff evaluation. No infrastructure or ingestion has been implemented.
+
+Progress status: M0 technical assessment and M1.1 design are complete. Redistribution rights remain unresolved. M1.2 infrastructure, ingestion, analytical models and M2–M5 remain unstarted.
 
 ---
 
@@ -369,7 +373,7 @@ The new project may use this document as context but should evolve through actua
 
 ### Open decisions
 
-Dataset-specific redistribution rights, future extraction approval; Mac hardware capacity; exact service versions; graph model/projection choices; scope/priority of demand and stock planning; whether to add any supplemental input; ML/LLM provider, model and evaluation details; and dashboard layout. Everything else above should be treated as prior context or clearly marked architectural proposals, rather than a blanket mandate to implement every idea.
+Dataset-specific redistribution rights, future extraction approval; M1.1 version/resource recommendations and implementation gates; graph model/projection choices; scope/priority of demand and stock planning; whether to add any supplemental input; ML/LLM provider, model and evaluation details; and dashboard layout. Everything else above should be treated as prior context or clearly marked architectural proposals, rather than a blanket mandate to implement every idea.
 
 ---
 
