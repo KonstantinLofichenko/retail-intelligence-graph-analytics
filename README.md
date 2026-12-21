@@ -1,6 +1,6 @@
 # Retail Intelligence & Graph Analytics
 
-A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** M1.2 ClickHouse infrastructure is running locally with empty databases; ingestion and analytical models have not started. Dataset redistribution rights remain an open legal gate.
+A portfolio project for reproducible retail analytics, product/behavior graphs and an evidence-based AI analyst. **M0 — Dataset Discovery and Assessment: technically complete.** M1.2 ClickHouse infrastructure is running locally with empty databases; M1.3a offline ingestion implementation is complete; live extraction and analytical models have not started. Dataset redistribution rights remain an open legal gate.
 
 The selected primary source is the **Google Merchandise Store Google Analytics 360 legacy sample**: `bigquery-public-data.google_analytics_sample.ga_sessions_*`, 2016-08-01–2017-08-01. This is Universal Analytics data, not GA4.
 
@@ -64,3 +64,9 @@ Live profiling is opt-in and requires an authorized existing GCP project. Read t
 The dataset listing references [Google Terms of Service](https://policies.google.com/terms). [Google Marketplace platform terms](https://cloud.google.com/terms/marketplace/launcher) and applicable service/listing conditions also require review; no unrestricted dataset redistribution license has been verified. See the [terms review and open legal gate](reports/m0-source-selection.md#source-terms-and-redistribution-uncertainty).
 
 Raw data, extracts, credentials and private execution evidence are excluded from Git. Preserve ignored local `data/` and `reports/google-merchandise-profile-results/` files, especially the cumulative ledger. Publish reviewed aggregate findings and original code/SQL, not source rows, visitor IDs, GCLIDs, project/account configuration or job metadata. M0 did not deploy infrastructure. M1.2 adds local ClickHouse only; no dbt models, source extraction, synthetic retail data or production deployment is claimed.
+
+## M1.3a — Offline Ingestion Pipeline: completed
+
+[CLI usage, resume guarantees and open decisions](docs/m1-offline-ingestion.md): `python3 -m ingestion.cli --help`. Extraction/loading code has mocked tests plus an opt-in artificial-data local ClickHouse integration test. No live BigQuery access, Google credentials or source transfer has occurred; business Bronze has not been loaded. The four-day pilot shares one transfer ledger; compressed raw receipts and active-attempt publication are documented in the ingestion guide. Network paths require explicit opt-in and separate pilot approval.
+
+[Final acceptance report and M1.3b gates](docs/m1-offline-ingestion-acceptance.md): 34 offline tests pass (integration skipped by default); the separately enabled artificial-data ClickHouse integration passes. Completion covers offline implementation, not authorization or certification for a live pilot.
