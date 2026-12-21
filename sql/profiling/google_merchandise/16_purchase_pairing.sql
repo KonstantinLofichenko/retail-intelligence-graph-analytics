@@ -1,0 +1,3 @@
+WITH rawhits AS (SELECT fullVisitorId,visitId,date,h FROM `bigquery-public-data.google_analytics_sample.ga_sessions_*`,UNNEST(hits) h WHERE _TABLE_SUFFIX BETWEEN '20160801' AND '20170801' AND h.eCommerceAction.action_type='6'), pairs AS (
+SELECT fullVisitorId,visitId,date,h.transaction.transactionId id,COUNT(*) n,COUNTIF(h.transaction.transactionRevenue IS NOT NULL) revenue_hits,COUNT(DISTINCT h.time) times,COUNT(DISTINCT TO_JSON_STRING(h.product)) product_versions FROM rawhits GROUP BY ALL)
+SELECT n,revenue_hits,times,product_versions,COUNT(*) session_transaction_groups FROM pairs GROUP BY ALL ORDER BY session_transaction_groups DESC;

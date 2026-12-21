@@ -1,0 +1,2 @@
+WITH f AS (SELECT table_name,field_path,data_type FROM `bigquery-public-data.google_analytics_sample.INFORMATION_SCHEMA.COLUMN_FIELD_PATHS` WHERE table_name BETWEEN 'ga_sessions_20160801' AND 'ga_sessions_20170801')
+SELECT field_path,data_type,COUNT(DISTINCT table_name) tables,MIN(table_name) first_table,MAX(table_name) last_table FROM f GROUP BY ALL HAVING COUNT(DISTINCT table_name)!=366 ORDER BY field_path;

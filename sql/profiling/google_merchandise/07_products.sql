@@ -1,0 +1,7 @@
+WITH p AS (SELECT date,h,pr FROM `bigquery-public-data.google_analytics_sample.ga_sessions_*`,UNNEST(hits) h,UNNEST(h.product) pr WHERE _TABLE_SUFFIX BETWEEN '20160801' AND '20170801' AND h.eCommerceAction.action_type='6' AND h.transaction.transactionRevenue IS NOT NULL), sku AS (
+SELECT pr.productSKU sku,COUNT(DISTINCT pr.v2ProductName) names,COUNT(DISTINCT pr.v2ProductCategory) categories,COUNT(DISTINCT pr.productBrand) brands,COUNT(DISTINCT pr.productPrice) prices,COUNT(DISTINCT IF(date<'20170731',DATE_TRUNC(PARSE_DATE('%Y%m%d',date),WEEK(MONDAY)),NULL)) active_weeks FROM p GROUP BY sku)
+SELECT (SELECT COUNT(*) FROM p) product_rows,COUNT(*) sku_series,COUNTIF(k.sku IS NULL OR k.sku IN ('','(not set)','Not available in demo dataset')) invalid_skus,COUNTIF(names>1) sku_multiple_names,COUNTIF(categories>1) sku_multiple_categories,COUNTIF(brands>1) sku_multiple_brands,COUNTIF(prices>1) sku_multiple_prices,COUNTIF(active_weeks=52) active_all_52_weeks,SUM(active_weeks) active_sku_weeks,
+(SELECT COUNTIF(pr.productPrice IS NULL) FROM p) null_prices,(SELECT COUNTIF(pr.productPrice<=0) FROM p) nonpositive_prices,
+(SELECT COUNTIF(pr.productBrand IN ('','(not set)','Not available in demo dataset') OR pr.productBrand IS NULL) FROM p) unavailable_brand_rows,
+(SELECT COUNTIF(pr.productRevenue IS NOT NULL AND pr.productQuantity IS NOT NULL AND ABS(pr.productRevenue-CAST(pr.productPrice AS NUMERIC)*pr.productQuantity)>10000) FROM p) price_quantity_revenue_mismatches
+FROM sku k;

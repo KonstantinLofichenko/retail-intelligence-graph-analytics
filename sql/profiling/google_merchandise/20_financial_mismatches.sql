@@ -1,0 +1,7 @@
+WITH s AS (SELECT totals, ARRAY(SELECT AS STRUCT CAST(h.transaction.transactionRevenue AS NUMERIC) revenue,h.transaction.transactionTax tax,h.transaction.transactionShipping shipping FROM UNNEST(hits) h WHERE h.eCommerceAction.action_type='6' AND h.transaction.transactionRevenue IS NOT NULL) p FROM `bigquery-public-data.google_analytics_sample.ga_sessions_*` WHERE _TABLE_SUFFIX BETWEEN '20160801' AND '20170801'), x AS (
+SELECT *, (SELECT SUM(CAST(revenue AS NUMERIC)) FROM UNNEST(p)) hit_revenue FROM s)
+SELECT ARRAY_LENGTH(p) candidate_events,COUNT(*) sessions,COUNTIF(hit_revenue IS NULL) missing_reconstructed_payload,COUNTIF(totals.totalTransactionRevenue IS NULL) missing_reported_payload,COUNTIF(hit_revenue IS DISTINCT FROM totals.totalTransactionRevenue) null_safe_mismatches,COUNTIF(hit_revenue>totals.totalTransactionRevenue) above_session_total,COUNTIF(hit_revenue<totals.totalTransactionRevenue) below_session_total,
+SUM(CAST(hit_revenue AS NUMERIC)-CAST(totals.totalTransactionRevenue AS NUMERIC))/NUMERIC '1000000' delta,
+COUNTIF(totals.totalTransactionRevenue=(SELECT MAX(revenue) FROM UNNEST(p))) session_total_equals_max_hit,
+COUNTIF(ARRAY_LENGTH(p)>0 AND totals.transactionRevenue IS NOT NULL AND NOT EXISTS(SELECT 1 FROM UNNEST(p) WHERE tax IS NULL OR shipping IS NULL) AND ABS(CAST(totals.transactionRevenue AS NUMERIC)-(SELECT SUM(revenue-shipping-tax) FROM UNNEST(p)))<=10000) old_revenue_equals_net_candidate_complete_payload
+FROM x WHERE totals.transactions>0 GROUP BY ALL ORDER BY candidate_events;

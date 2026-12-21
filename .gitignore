@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local source data and credentials
+data/raw/
+kaggle.json
+
+# Private profiling evidence: ledger, jobs, project IDs, extracts and history
+/reports/google-merchandise-profile-results/
+/private/
+/data/
+/exports/
+/extracts/
+/logs/
+.DS_Store
+.gcloud/
+.config/gcloud/
+.aws/
+.boto
+.bqrc
+application_default_credentials.json
+credentials*.json
+*service-account*.json
+*.pem
+*.key
