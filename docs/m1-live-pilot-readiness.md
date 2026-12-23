@@ -1,6 +1,6 @@
 # M1.3b readiness — single-user pilot
 
-Historical readiness baseline. **Current status: M1.3b accepted**, with 9,918 sessions; see [actual pilot execution and preserved-budget evidence](m1-live-pilot-acceptance.md). The commands and authorization gates below record the pre-pilot plan, not instructions to rerun it. No commit/push during finalization. The platform-wide simplicity principle in PROJECT_CONTEXT.md takes precedence over earlier enterprise-style readiness gates.
+Historical readiness baseline. **Current status: M1.3b accepted**, with 9,918 sessions; see [actual pilot execution and preserved-budget evidence](m1-live-pilot-acceptance.md). The commands and authorization gates below record the pre-pilot plan, not instructions to rerun it. [M1.4a July preparation](m1-july-development-ingestion.md) contains the current adaptive settings and proposed separately budgeted next step. No commit/push during finalization. The platform-wide simplicity principle in PROJECT_CONTEXT.md takes precedence over earlier enterprise-style readiness gates.
 
 ## Essential checks
 

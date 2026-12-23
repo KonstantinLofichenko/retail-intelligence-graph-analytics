@@ -1,5 +1,7 @@
 # M1.3b — Four-day live ingestion pilot acceptance
 
+**Final M1.4a roll-up:** [Independent SQL acceptance and confirmed Silver boundary](m1-bronze-ingestion-acceptance.md) records 63 published dates / 140,761 active sessions, no duplicate technical row identifiers, zero invalid hashes, and passed active-attempt/schema consistency. All Bronze is retained; initial Silver is June–July 2017 only (135,390 sessions). The execution measurements below remain historical acceptance snapshots.
+
 
 Execution: 2026-12-21 UTC; finalized 2026-12-22. **Accepted: 9,918 sessions validated, loaded and published.** The owner separately authorized the pilot, the response-cap adjustment and the new August 8 attempt. This acceptance does not authorize July or full historical ingestion.
 
@@ -34,4 +36,7 @@ Operational evidence remains under ignored `private/ingestion/`: the original ru
 
 Transport integrity and publication are accepted; Silver/Gold business reconciliation remains outstanding. The trusted local admin, single cooperating writer, immutable published rows, metadata-not-snapshot and unresolved redistribution-rights limitations remain documented in [readiness](m1-live-pilot-readiness.md). No financial quality defect from M0 is repaired or waived by this pilot.
 
-Next: review a representative development subset and its separate budget before any additional extraction. Full historical ingestion remains unapproved.
+Next: proposed July 2017 development subset, then validate the complete end-to-end pipeline before separately approving full historical backfill. See [M1.4a preparation, estimates and commands](m1-july-development-ingestion.md).
+
+
+Finalization verification (2026-12-22) reused the complete offline suite (44 passed, two opt-in skips) and both explicitly enabled local artificial-data integrations (2 passed). Five adaptive-pagination regressions are included in that suite. No further source request or pilot-ledger write was performed to finalize this report.

@@ -1,6 +1,6 @@
 # M1.1 — Architecture and ingestion design
 
-Design date: 2026-12-21. **Status: M1.2/M1.3a implemented; the M1.3b four-day pilot is accepted with 9,918 sessions. No full backfill authorized.** Inputs: [project context](../PROJECT_CONTEXT.md), [README](../README.md), [accepted M0 source decision](../reports/m0-source-selection.md) and [final assessment](../reports/google-merchandise-m0-assessment.md). Decisions below are recommendations unless already accepted at M0. No proprietary Tie code or models are used.
+Design date: 2026-12-21. **Status: M1.4a Bronze finalized with 63 source dates / 140,761 active sessions. All Bronze is retained; initial Silver scope is June–July 2017 (135,390 sessions). No full backfill authorized.** Inputs: [project context](../PROJECT_CONTEXT.md), [README](../README.md), [accepted M0 source decision](../reports/m0-source-selection.md) and [final assessment](../reports/google-merchandise-m0-assessment.md). Decisions below are recommendations unless already accepted at M0. No proprietary Tie code or models are used.
 
 ## 1. Design boundaries and decisions
 
@@ -174,7 +174,9 @@ Future acceptance: predeclare unit (normally stable visitor), hypothesis, primar
 1. **Approve this design:** private-use terms/extraction boundary, candidate patch versions, transfer/query budgets and pilot dates. M0 redistribution rights remain unresolved; approved private extraction is not permission to publish data.
 2. **M1.2 environment only:** recheck resources/ports/VPN routes; approve pins/security status; resolve dependency locks and native ARM builds; create only this project's `retail-intelligence-network` and required volumes/services after authorization. Verify no existing project changes. Smoke-test using local non-source fixtures only; no automatic extraction on startup.
 3. **Pilot ingestion, separately authorized:** implement the extraction/manifest/atomic-publication contracts and failure tests; transfer approved dates only. Capture aggregate reconciliation and cost evidence. Approval to implement infrastructure does not imply full-source extraction approval.
-4. **Warehouse modeling:** add dbt staging and Silver/Gold using visitor/event contracts and SQLFluff evaluation; qualify M2 metrics using the pilot, then approve any full load.
+4. **M1.4a Bronze subset, complete:** June and July are loaded under separate approved 16 GiB body budgets, preserving pilot data and all prior ledgers. Retain all 63 published dates / 140,761 sessions in Bronze. See [final independent acceptance](m1-bronze-ingestion-acceptance.md).
+5. **End-to-end subset validation:** restrict initial Silver to June–July 2017 (135,390 sessions) from the active view, keeping extra pilots in Bronze; add dbt staging/Silver/Gold with visitor/event contracts and SQLFluff evaluation; demonstrate analytics, graph, BI and governed-answer paths and reconcile their metrics on the subset.
+6. **Full historical backfill, only after step 5 succeeds:** separately size, budget and approve remaining history, reusing validated days. Subset ingestion alone is not the full-backfill gate.
 
 Implementation must satisfy all of these gates:
 
@@ -197,4 +199,4 @@ M1.1 changed documentation only; M1.2 now adds Compose, the dedicated bridge/vol
 M1.3a finalization: the offline pipeline is completed and tested; [acceptance and M1.3b gates](m1-offline-ingestion-acceptance.md) distinguish implemented guarantees from future live certification. No source extraction approval follows from this status.
 
 
-M1.3b update: [readiness](m1-live-pilot-readiness.md) and [pilot acceptance](m1-live-pilot-acceptance.md) supersede earlier no-live status and entry gates. Source data and operational evidence remain private.
+2026-12-22 strategy update: first load a representative real subset, develop and validate the complete end-to-end pipeline, then perform full historical backfill. The historical design/finalization notes above describe their original milestones; current pilot acceptance is recorded [separately](m1-live-pilot-acceptance.md). No further source access or infrastructure expansion occurred during this update.
