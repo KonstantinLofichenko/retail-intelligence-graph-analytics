@@ -6,18 +6,32 @@ import fcntl
 import gzip
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
+import time
 import uuid
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
 
 
+LOGGER = logging.getLogger(__name__)
+
+
 class IngestionError(RuntimeError):
     pass
+
+
+class ResponseTooLarge(IngestionError):
+    """The response body reached its cap; its bytes have already been charged."""
+
+
+class SingleRowResponseTooLarge(IngestionError):
+    """Even a one-row response reached the cap; manual review is required."""
 
 
 def encoded(value):
@@ -146,12 +160,17 @@ def validate_source(meta, table):
 
 
 PILOT_TABLES = {'ga_sessions_' + day for day in ('20160808', '20170630', '20170701', '20170801')}
+JULY_TABLES = {'ga_sessions_201707%02d' % day for day in range(1, 32)}
+JUNE_TABLES = {'ga_sessions_201706%02d' % day for day in range(1, 31)}
+SCOPE_TABLES = {'pilot': PILOT_TABLES, 'july2017': JULY_TABLES, 'june2017': JUNE_TABLES}
+SUPPORTED_TABLES = PILOT_TABLES | JULY_TABLES | JUNE_TABLES
+PAGE_SIZES = (500, 250, 100, 50, 25, 10, 5, 1)
 
 
 class PilotSource:
     """One locked, durable budget across all days, attempts and metadata responses."""
-    def __init__(self, source, root, limit, response_limit=16*2**20):
-        if not 0 < limit <= 2**31 or not 0 < response_limit <= 64*2**20:
+    def __init__(self, source, root, limit, response_limit=64*2**20, limit_ceiling=2**31):
+        if not 0 < limit <= limit_ceiling or not 0 < response_limit <= 64*2**20:
             raise IngestionError('Invalid pilot/response ceiling')
         self.response_limit = response_limit
         self.source, self.path = source, root / 'transfer-budget.json'
@@ -171,6 +190,9 @@ class PilotSource:
             self.state['used'] += len(raw)
             self.state['pending'] = False
         atomic(self.path, self.state)
+        LOGGER.info('Transfer budget: used_bytes=%d limit_bytes=%d (%.2f%%)',
+                    self.state['used'], self.state['limit'],
+                    100 * self.state['used'] / self.state['limit'])
 
     def fetch(self, function):
         remaining = self.state['limit'] - self.state['used']
@@ -184,8 +206,13 @@ class PilotSource:
         self.state['used'] += len(raw)
         self.state['pending'] = False
         atomic(self.path, self.state)
-        if len(raw) >= min(remaining, self.response_limit):
-            raise IngestionError('Transfer ceiling reached; do not assume response completeness')
+        LOGGER.info('Transfer budget: response_bytes=%d used_bytes=%d limit_bytes=%d (%.2f%%)',
+                    len(raw), self.state['used'], self.state['limit'],
+                    100 * self.state['used'] / self.state['limit'])
+        if len(raw) >= remaining:
+            raise IngestionError('Shared transfer budget reached; response may be incomplete')
+        if len(raw) >= self.response_limit:
+            raise ResponseTooLarge('Response ceiling reached; body retained and charged')
         return raw
 
     def metadata(self):
@@ -196,27 +223,46 @@ class PilotSource:
         return self.fetch(lambda: self.source.page(token, size))
 
 
-def extract(source, directory, table, page_size=1000, max_bytes=2**31, response_limit=16*2**20):
-    if table not in PILOT_TABLES:
-        raise IngestionError('Only the four pilot days are allowed')
+def extract(source, directory, table, page_size=500, max_bytes=2**31,
+            response_limit=64*2**20, budget_scope='pilot'):
+    if table not in SCOPE_TABLES.get(budget_scope, set()):
+        raise IngestionError('Table outside the selected transfer-budget scope')
     with locked(directory.parent):
         manifest = directory / 'manifest.json'
         if manifest.exists() and read(manifest)['state'] == 'COMPLETE':
             state = read(manifest)
-            if state['table'] != table or state['page_size'] != page_size:
+            if state['table'] != table:
                 raise IngestionError('Completed attempt specification mismatch')
             validate_artifacts(directory, read(manifest))
+            LOGGER.info('Extraction complete (reused): table=%s expected_rows=%d rows=%d; no source read',
+                        table, int(read(directory / 'metadata.json')['numRows']), state['rows'])
             return read(manifest)
-        return _extract(PilotSource(source, directory.parent, max_bytes, response_limit), directory, table, page_size)
+        if manifest.exists():
+            state = read(manifest)
+            if state.get('budget_scope', 'pilot') != budget_scope:
+                raise IngestionError('Attempt budget scope cannot change on resume')
+        budget_root = directory.parent if budget_scope == 'pilot' else directory.parent / ('budget-' + budget_scope)
+        budget_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not (budget_root / 'transfer-budget.json').exists():
+            for path in directory.parent.glob('*/manifest.json'):
+                if read(path).get('budget_scope', 'pilot') == budget_scope:
+                    raise IngestionError('Shared budget missing beside scoped attempt; refusing reset')
+        ceiling = 2**31 if budget_scope == 'pilot' else 16*2**30
+        return _extract(PilotSource(source, budget_root, max_bytes, response_limit, ceiling),
+                        directory, table, page_size, budget_scope)
 
 
-def _extract(source, directory, table, page_size=1000):
+def _extract(source, directory, table, page_size=500, budget_scope='pilot'):
+    started = time.monotonic()
     with locked(directory):
         manifest_path = directory / 'manifest.json'
         if manifest_path.exists():
             state = read(manifest_path)
-            if state['table'] != table or state['page_size'] != page_size:
+            if state['table'] != table:
                 raise IngestionError('Resume specification changed; retain existing attempt')
+            page_size = state['page_size']  # Saved initial/current sizes win on resume.
+            LOGGER.info('Resuming extraction: table=%s initial_page_size=%d current_page_size=%d',
+                        table, page_size, state.get('current_page_size', page_size))
             validate_artifacts(directory, state)
             if state['state'] == 'COMPLETE':
                 return state  # No metadata or data reread on completed attempts.
@@ -229,7 +275,8 @@ def _extract(source, directory, table, page_size=1000):
             atomic(directory / 'schema.json', meta['schema'])
             state = dict(version=1, attempt_id=directory.name, table=table,
                          fingerprint=fingerprint(meta), schema_hash=sha(encoded(meta['schema'])),
-                         page_size=page_size, pages=[], rows=0, bytes=0,
+                         page_size=page_size, current_page_size=page_size,
+                         budget_scope=budget_scope, pages=[], rows=0, bytes=0,
                          next_token=None, state='EXTRACTING',
                          started_at=dt.datetime.now(dt.timezone.utc).isoformat())
             atomic(manifest_path, state)
@@ -238,15 +285,32 @@ def _extract(source, directory, table, page_size=1000):
         validate_source(current, table)
         if fingerprint(current) != state['fingerprint']:
             raise IngestionError('Source changed; existing attempt retained')
+        expected = int(current['numRows'])
+        LOGGER.info('Extraction started: table=%s expected_rows=%d committed_rows=%d',
+                    table, expected, state['rows'])
         if state['state'] != 'LANDING_COMPLETE':
             while True:
                 path = directory / ('page-%06d.json.gz' % len(state['pages']))
                 if path.exists():
                     envelope = read(path)  # Adopt durable response after checkpoint crash.
                 else:
-                    raw = source.page(state['next_token'], page_size)
+                    current_size = state.get('current_page_size', state['page_size'])
+                    try:
+                        raw = source.page(state['next_token'], current_size)
+                    except ResponseTooLarge:
+                        smaller = next((size for size in PAGE_SIZES if size < current_size), None)
+                        if smaller is None:
+                            raise SingleRowResponseTooLarge('Single-row response reached ceiling; stop for review')
+                        state.setdefault('page_size_reductions', []).append(dict(
+                            page=len(state['pages']), previous=current_size, current=smaller))
+                        state['current_page_size'] = smaller
+                        atomic(manifest_path, state)
+                        LOGGER.warning('Response ceiling reached: table=%s page=%d; page_size=%d -> %d; '
+                                       'body retained and charged; retrying the committed position',
+                                       table, len(state['pages']) + 1, current_size, smaller)
+                        continue  # Same committed token; rejected body already retained/charged.
                     envelope = dict(request_token=state['next_token'], sha256=sha(raw),
-                                    response=base64.b64encode(raw).decode())
+                                    response=base64.b64encode(raw).decode(), page_size=current_size)
                     atomic(path, envelope)
                 raw, page = response(envelope, state['next_token'])
                 if int(page['totalRows']) != int(current['numRows']):
@@ -257,13 +321,19 @@ def _extract(source, directory, table, page_size=1000):
                 for row in page.get('rows', []):
                     decode_record(row, current['schema']['fields'])
                 state['pages'].append(dict(file=path.name, file_hash=sha(path.read_bytes()),
-                                           request_token=state['next_token']))
+                                           request_token=state['next_token'],
+                                           page_size=envelope.get('page_size', state['page_size'])))
                 state['rows'] += len(page.get('rows', []))
                 state['bytes'] += len(raw)
                 state['next_token'] = token
                 if token is None:
                     state['state'] = 'LANDING_COMPLETE'
                 atomic(manifest_path, state)
+                LOGGER.info('Page extracted: table=%s page=%d page_size=%d rows=%d completed=%.2f%% '
+                            'response_bytes=%d elapsed_seconds=%.3f',
+                            table, len(state['pages']), state['pages'][-1]['page_size'],
+                            state['rows'], 100 * state['rows'] / expected if expected else 100.0,
+                            len(raw), time.monotonic() - started)
                 if token is None:
                     break
         if state['rows'] != int(current['numRows']):
@@ -275,6 +345,8 @@ def _extract(source, directory, table, page_size=1000):
         state['state'] = 'COMPLETE'
         state['completed_at'] = dt.datetime.now(dt.timezone.utc).isoformat()
         atomic(manifest_path, state)
+        LOGGER.info('Extraction complete: table=%s rows=%d pages=%d elapsed_seconds=%.3f',
+                    table, state['rows'], len(state['pages']), time.monotonic() - started)
         return state
 
 
@@ -302,6 +374,8 @@ def validate_artifacts(directory, state):
         size += len(raw)
     if (rows, size, token) != (state['rows'], state['bytes'], state['next_token']):
         raise IngestionError('Checkpoint coverage mismatch')
+    LOGGER.info('Landing validation complete: table=%s rows=%d pages=%d',
+                state['table'], rows, len(state['pages']))
 
 
 DDL = '''CREATE TABLE IF NOT EXISTS bronze.ga_sessions_raw (
@@ -370,7 +444,7 @@ class ClickHouseSink:
 
     def publish(self, mapping):
         for table, attempt in mapping.items():
-            if table not in PILOT_TABLES or not re.fullmatch(r'[a-f0-9]{32}', attempt):
+            if table not in SUPPORTED_TABLES or not re.fullmatch(r'[a-f0-9]{32}', attempt):
                 raise IngestionError('Invalid publication identity')
         pairs = ','.join("('%s','%s')" % item for item in sorted(mapping.items()))
         select = 'SELECT * FROM bronze.ga_sessions_raw WHERE (source_table,attempt_id) IN (' + pairs + ')'
@@ -385,8 +459,9 @@ class ClickHouseSink:
 
 
 def validate_mapping(mapping):
-    if not isinstance(mapping, dict) or any(t not in PILOT_TABLES or not isinstance(a,str) or not re.fullmatch(r'[a-f0-9]{32}', a) for t,a in mapping.items()):
+    if not isinstance(mapping, dict) or any(t not in SUPPORTED_TABLES or not isinstance(a,str) or not re.fullmatch(r'[a-f0-9]{32}', a) for t,a in mapping.items()):
         raise IngestionError('Invalid publication mapping')
+
 
 def verify_mapping(sink, root, mapping):
     validate_mapping(mapping)
@@ -395,6 +470,7 @@ def verify_mapping(sink, root, mapping):
         if read(directory / 'manifest.json')['table'] != table:
             raise IngestionError('Mapping/manifest source mismatch')
         _load(sink, directory, verify_only=True)
+
 
 def recover_publication(sink, root):
     with locked(root):
@@ -409,6 +485,7 @@ def recover_publication(sink, root):
             atomic(backup, {'original_b64':base64.b64encode(path.read_bytes()).decode()})
         atomic(path, {'active':mapping})
         return mapping
+
 
 def load(sink, directory):
     with locked(directory.parent):
@@ -443,12 +520,17 @@ def load(sink, directory):
         if sink.publication()!=mapping:
             raise IngestionError('Publication acknowledgement mismatch')
         atomic(journal,{'active':mapping})
+        LOGGER.info('Publication validation complete: table=%s rows=%d active_days=%d',
+                    state['table'], count, len(mapping))
         return count
 
 
 def _load(sink, directory, verify_only=False):
+    started = time.monotonic()
     with locked(directory):
         state = read(directory / 'manifest.json')
+        LOGGER.info('Bronze %s started: table=%s expected_rows=%d',
+                    'validation' if verify_only else 'loading', state['table'], state['rows'])
         if state['state'] != 'COMPLETE':
             raise IngestionError('Only completed stable landing attempts can load')
         if not re.fullmatch(r'[a-f0-9]{32}', state['attempt_id']) or state['attempt_id'] != directory.name:
@@ -495,10 +577,29 @@ def _load(sink, directory, verify_only=False):
             raise IngestionError('Unexpected attempt-wide Bronze row count')
         atomic(directory / 'load-checkpoint.json', dict(attempt_id=state['attempt_id'],
                verified_through=number, state='LOADED', rows=number))
-        return number
+        LOGGER.info('Bronze validation complete: table=%s rows=%d; counts and payload hashes match',
+                    state['table'], number)
+        LOGGER.info('Bronze %s complete: table=%s rows=%d elapsed_seconds=%.3f',
+                    'verification' if verify_only else 'loading',
+                    state['table'], number, time.monotonic() - started)
+        return number  # Not an active-snapshot publication or Silver build.
 
 
 def main(argv=None):
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr,
+                        format='%(asctime)s %(levelname)s %(message)s',
+                        datefmt='%Y-%m-%dT%H:%M:%S%z')
+    try:
+        return _main(argv)
+    except (IngestionError, OSError, ValueError, KeyError) as error:
+        # Our ingestion errors contain fixed messages. External errors may embed
+        # URLs, tokens or response bodies: log their type only, never a traceback.
+        detail = str(error) if isinstance(error, IngestionError) else type(error).__name__
+        LOGGER.error('Ingestion stopped: %s. Inspect private evidence; no automatic retry.', detail)
+        raise
+
+
+def _main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['extract', 'load', 'recover-publication'])
     parser.add_argument('--attempt', required=True, help='32 lowercase hex characters; reuse to resume')
@@ -507,8 +608,11 @@ def main(argv=None):
     parser.add_argument('--allow-network', action='store_true')
     parser.add_argument('--token-file', type=Path)
     parser.add_argument('--client-config', type=Path)
-    parser.add_argument('--page-size', type=int, default=1000)
-    parser.add_argument('--max-response-bytes', type=int, default=16*2**20)
+    parser.add_argument('--page-size', type=int, default=500,
+                        help='Initial rows per request for new attempts (default: 500); resume uses saved sizes')
+    parser.add_argument('--max-response-bytes', type=int, default=64*2**20)
+    parser.add_argument('--budget-scope', choices=list(SCOPE_TABLES), default='pilot',
+                        help='Each month uses a separate ledger; completed attempts are reused locally')
     parser.add_argument('--max-bytes', type=int, default=2**31)
     args = parser.parse_args(argv)
     if not re.fullmatch(r'[a-f0-9]{32}', args.attempt):
@@ -518,7 +622,8 @@ def main(argv=None):
     date = dt.datetime.strptime(args.table[-8:], '%Y%m%d').date()
     if not dt.date(2016, 8, 1) <= date <= dt.date(2017, 8, 1):
         parser.error('Date outside approved source window')
-    if not 1 <= args.page_size <= 1000 or not 0 < args.max_bytes <= 2**31 or not 1 <= args.max_response_bytes <= 64*2**20:
+    ceiling = 2**31 if args.budget_scope == 'pilot' else 16*2**30
+    if not 1 <= args.page_size <= 1000 or not 0 < args.max_bytes <= ceiling or not 1 <= args.max_response_bytes <= 64*2**20:
         parser.error('Invalid page/byte ceiling')
     directory = Path(__file__).resolve().parents[1] / 'private' / 'ingestion' / args.attempt
     if args.command == 'extract':
@@ -528,7 +633,8 @@ def main(argv=None):
             source = BigQuerySource(args.table, args.token_file)
         else:
             parser.error('Offline by default: provide --fixture-dir; network needs explicit opt-in and token file')
-        result = extract(source, directory, args.table, args.page_size, args.max_bytes, args.max_response_bytes)
+        result = extract(source, directory, args.table, args.page_size, args.max_bytes,
+                         args.max_response_bytes, args.budget_scope)
         print('Landing state:', result['state'], 'rows:', result['rows'])
     else:
         if not args.allow_network or not args.client_config:

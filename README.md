@@ -75,3 +75,10 @@ Raw data, extracts, credentials and private execution evidence are excluded from
 ## M1.3b accepted
 
 See [four-day pilot acceptance](docs/m1-live-pilot-acceptance.md) and [readiness](docs/m1-live-pilot-readiness.md). Counts, payload hashes, uniqueness and publication passed. Original private evidence and the cumulative pilot/M0 ledgers are retained. No full-source extraction is authorized. Keep infrastructure and ingestion simple; use native tools and essential integrity checks before expanding toward Silver/Gold.
+
+
+## M1.4a ingestion implementation
+
+The existing CLI now supports explicit June/July 2017 scopes with separate fixed 16 GiB body budgets, preserving the original 2 GiB pilot ledger. New attempts default to 500 rows; only capped responses reduce through 250, 100, 50, 25, 10, 5 and 1 at the 64 MiB ceiling. Existing attempts retain initial/current sizes, and completed days are reused without source rereads. Standard-library INFO logging goes to stderr; stdout summaries remain compatible. See [monthly usage](docs/m1-july-development-ingestion.md).
+
+For historical ingestion, first load a representative real subset, build and validate the complete end-to-end pipeline, then separately approve full backfill. Implementation does not certify Silver/Gold metrics or permit another source transfer. Final aggregate acceptance and the initial Silver population are a separate documentation review.

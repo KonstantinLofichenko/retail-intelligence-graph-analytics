@@ -47,6 +47,10 @@ Keep infrastructure and external data ingestion as simple as reasonably possible
 
 M1.3b readiness follows this rule: reuse existing adapters/tests, verify local HTTP, retain fail-closed publication recovery and the shared pilot cap; defer distributed exactly-once guarantees, elaborate role frameworks, exhaustive fault matrices and additional orchestration. Use the existing trusted local admin for the single-user pilot. The separately approved four-day pilot is now accepted; no further live transfer starts without explicit approval.
 
+### Subset-first historical ingestion — confirmed
+
+First load a representative subset of real data, develop and validate the complete end-to-end pipeline, and only then perform full historical backfill. July 2017 is the proposed development period; June extraction is an explicitly authorized subset extension. Neither monthly support nor successful transport checks imply complete end-to-end analytical validation or permission for full history.
+
 ### Key positioning
 
 The distinctive capability is not just conventional retail reporting. It is the combination of:
@@ -398,3 +402,8 @@ Dataset-specific redistribution rights, future extraction approval; M1.1 version
 ---
 
 **Handover provenance:** consolidated from December 19 retail-platform discussions; December 17 marketplace-planning and retail-job discussions; December 15 retail identity graph/attribution proposal; October 19 ML/funnel and ontology/GraphRAG discussions; prior engineering and portfolio context. Some conversations were recovered only as summaries, so exact wording, all historical details, and unrecorded technical decisions may be missing.
+
+
+### M1.4a implementation update
+
+The CLI has a 500-row new-attempt default and cap-only 500 → 250 → 100 → 50 → 25 → 10 → 5 → 1 ladder at 64 MiB. Persisted initial/current sizes win on resume; complete days are validated/reused without source rereads. June and July have explicit allowlists and separate fixed 16 GiB scope ledgers; pilot/M0 accounting is retained. INFO stderr logging excludes credentials, tokens and raw records. Existing artificial regressions cover reduction/recovery, single-row stops, unrelated errors, accounting isolation and safe logging. See [monthly usage](docs/m1-july-development-ingestion.md). No Silver model is implemented. Final Bronze acceptance and the initial Silver date boundary are recorded after independent review.
