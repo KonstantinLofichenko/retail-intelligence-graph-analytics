@@ -1,5 +1,8 @@
 # M1.3a — Offline-first session extraction and Bronze loading
 
+**M1.3b update:** the separately authorized [four-day live pilot is accepted](m1-live-pilot-acceptance.md). The [single-user readiness review](m1-live-pilot-readiness.md) resolves REST/HTTP, existing-schema and journal-recovery gates; separate reader-role hardening is deferred. Historical M1.3a no-live statements and test totals below describe that earlier milestone only.
+
+
 **Milestone M1.3a completed within offline scope.** Implementation is mock-tested plus local artificial-data integration tested. See the [final acceptance report](m1-offline-ingestion-acceptance.md) for verified evidence and M1.3b blockers. No BigQuery access, Google credentials or live source transfers were used. The integration test uses the existing mounted local ClickHouse client config without reading/exposing its credentials and removes its isolated temporary test database. Live pilot execution requires separate approval. No commit was made. Existing M0 ledger and private artifacts remain unchanged.
 
 ## Files and interfaces
@@ -65,3 +68,6 @@ RETAIL_CLICKHOUSE_INTEGRATION=1 PYTHONDONTWRITEBYTECODE=1 \
 The integration test passes against the local digest-pinned ClickHouse: it checks nested/large-integer round trips, repeat loading, recomputed-hash tampering rejection, old-attempt visibility after failure and valid replacement publication. It uses a unique disposable database, not business Bronze; cleanup removes that test database. No source data or Google credentials are used. Standard discovery never starts integration automatically.
 
 Remaining risks: live REST interoperability, terms and pilot approval remain open; the budget covers response-body bytes rather than total network/cost; uncertain transfers require explicit accounting review; metadata stability is not a frozen source snapshot. Publication and idempotency assume one cooperating local writer domain and immutable published rows. Read-only roles, existing-schema compatibility, row-level metadata/wire hashing beyond the logical payload, retention/backups and full Silver reconciliation remain future review items. No proprietary Tie code or models are used. No commits or live source extraction occurred.
+
+
+Current pilot options include `--max-response-bytes` (16 MiB default, 64 MiB maximum) and explicit `recover-publication`. The four-day 2 GiB ledger stays cumulative. REST/HTTP, schema and fail-closed missing/corrupt-journal behavior are documented in the readiness review.

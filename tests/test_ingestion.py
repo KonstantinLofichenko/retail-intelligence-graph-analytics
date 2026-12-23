@@ -47,6 +47,15 @@ class Sink:
         self.inserts = 0
         self.fail_after_insert = False
 
+    def publication(self):
+        return getattr(self, "active", None)
+
+    def raw_count(self):
+        return len(self.rows)
+
+    def validate_schema(self):
+        pass
+
     def ensure(self):
         pass
 

@@ -1,5 +1,8 @@
 # M1.3a — Offline Ingestion Pipeline: final acceptance
 
+**M1.3b update:** the separately authorized [four-day live pilot is accepted](m1-live-pilot-acceptance.md). The [single-user readiness review](m1-live-pilot-readiness.md) resolves REST/HTTP, existing-schema and journal-recovery gates; separate reader-role hardening is deferred. Historical M1.3a no-live statements and test totals below describe that earlier milestone only.
+
+
 Review date: 2026-12-21. **Disposition: completed and accepted for the defined offline scope.** This does not approve a live extraction or certify a production ingestion service. No BigQuery access, Google credentials, live source data transfer, commit or push occurred during finalization.
 
 ## Reviewed scope and architecture alignment

@@ -5,7 +5,7 @@
 **Prepared:** 2026-12-19
 **Owner:** Konstantin (Konst), Data Engineer
 **Updated:** 2026-12-21
-**Status:** M0 Dataset Discovery and Assessment technically complete. Google Merchandise Store selected; redistribution rights remain unresolved. M1.2 minimal ClickHouse infrastructure implemented locally; M1.3a offline ingestion implementation complete; live extraction, analytical models and M2–M5 remain unstarted.
+**Status:** M0 Dataset Discovery and Assessment technically complete. Google Merchandise Store selected; redistribution rights remain unresolved. M1.2 minimal ClickHouse infrastructure implemented locally; M1.3a offline ingestion implementation complete; M1.3b four-day live pilot is accepted with 9,918 sessions; analytical models and M2–M5 remain unstarted.
 
 This document consolidates the relevant discussions about the new retail platform, the earlier Marketplace Sales Planning & Demand Forecasting Platform concept, related retail analytics ideas, and useful experience from existing portfolio projects. It is intended to be uploaded into the new ChatGPT project's sources and used as a living reference. It is a structured synthesis, not a verbatim transcript of every historical conversation.
 
@@ -33,6 +33,19 @@ The project is intended to strengthen job applications, particularly for:
 The earlier marketplace-planning concept was explicitly intended as a portfolio project, not a commercial planning product. Preserve that focus: credible engineering and demonstrable business value matter more than a large product feature list.
 
 **Confirmed setup:** begin locally on Konst's Mac using Docker Compose. Keep this project separate from the Urban Mobility Data Platform, including its repository, services, databases, configuration, and documentation. The earlier sequencing decision was to finish Urban Mobility first, then begin the new marketplace/retail initiative; creating this project does not itself establish that the earlier project is finished.
+
+### Platform-wide simplicity principle — confirmed
+
+Keep infrastructure and external data ingestion as simple as reasonably possible. This is a single-user portfolio demonstrating data engineering, retail analytics, product analytics and graph analytics, not an enterprise ingestion platform.
+
+- Prefer standard tools and native functionality over custom frameworks.
+- Avoid unnecessary abstractions, infrastructure and defensive engineering; expand only for demonstrated requirements.
+- Focus tests on essential integrity, reconciliation and business correctness. Document acceptable limitations rather than solving every hypothetical failure.
+- Preserve working functionality; avoid refactoring without a concrete benefit.
+- Prioritize loading the approved source into ClickHouse, then Silver and Gold transformations.
+- Retain essential authentication, private-artifact boundaries, shared spending/transfer controls and source-use restrictions. Simplicity does not authorize extra spending, source redistribution or live access.
+
+M1.3b readiness follows this rule: reuse existing adapters/tests, verify local HTTP, retain fail-closed publication recovery and the shared pilot cap; defer distributed exactly-once guarantees, elaborate role frameworks, exhaustive fault matrices and additional orchestration. Use the existing trusted local admin for the single-user pilot. The separately approved four-day pilot is now accepted; no further live transfer starts without explicit approval.
 
 ### Key positioning
 
@@ -269,15 +282,15 @@ The six milestone names and sequence below come from the December 19 proposal. D
 M1 submilestone status:
 
 - M1.1 architecture/ingestion design: documented and updated to one source-preserving session table in Bronze; child projections in Silver.
-- M1.2 minimal local ClickHouse: implemented, isolated and smoke-tested; business databases remain without source data.
+- M1.2 minimal local ClickHouse: implemented, isolated and smoke-tested; Bronze now contains accepted pilot data; Silver/Gold remain unmodeled.
 - **M1.3a — Offline Ingestion Pipeline: complete**, with one shared four-day response-body budget, compressed private raw evidence, resumable attempts, recomputed stored-payload hashes and validated active-attempt publication. Mocked tests and artificial-data local integration pass. No BigQuery access or live extraction is part of this acceptance.
-- M1.3b (proposed controlled pilot): blocked on explicit authorization, terms/cost/access review and the pre-live safety items in the acceptance report. No permission to execute is implied by M1.3a completion.
+- **M1.3b controlled pilot: accepted**, after separate authorization. REST/HTTP, schema checks and fail-closed publication recovery were verified; 9,918 sessions are validated and published. See [pilot acceptance](docs/m1-live-pilot-acceptance.md) and [readiness](docs/m1-live-pilot-readiness.md).
 
 M2 may evaluate observed weekly sales baselines within the validated history. Inventory, replenishment, profitability and marketplace allocation remain optional future extensions requiring additional data and approval; they are not active M1–M5 deliverables.
 
-M1.1 design is documented in [architecture and ingestion design](docs/m1-architecture-and-ingestion-design.md), proposed for review. It includes a dedicated `retail-intelligence-network` bridge created in M1.2, candidate native ARM64 pins, private pilot extraction and SQLFluff evaluation. M1.2 now implements only ClickHouse, the dedicated bridge/volumes and empty Bronze/Silver/Gold databases; M1.3a implements the offline ingestion CLI, but no live ingestion has occurred. See [operations](docs/m1-clickhouse-operations.md).
+M1.1 design is documented in [architecture and ingestion design](docs/m1-architecture-and-ingestion-design.md), proposed for review. It includes a dedicated `retail-intelligence-network` bridge created in M1.2, candidate native ARM64 pins, private pilot extraction and SQLFluff evaluation. M1.2 now implements only ClickHouse, the dedicated bridge/volumes and empty Bronze/Silver/Gold databases; M1.3a implements the ingestion CLI; M1.3b has now loaded the separately approved pilot. See [operations](docs/m1-clickhouse-operations.md).
 
-Progress status: M0 technical discovery/assessment is complete, supported by numbered SQL, aggregate reports and mocked profiler tests. Dataset redistribution rights remain open. M1.2 local ClickHouse infrastructure and M1.3a offline ingestion are implemented and tested. M1.3a is accepted within its offline scope; see the [acceptance report](docs/m1-offline-ingestion-acceptance.md). Live extraction, Silver/Gold modeling, dbt, graph, dashboard and MCP remain incomplete.
+Progress status: M0 technical discovery/assessment is complete, supported by numbered SQL, aggregate reports and mocked profiler tests. Dataset redistribution rights remain open. M1.2 local ClickHouse infrastructure and M1.3a offline ingestion are implemented and tested. M1.3a is accepted within its offline scope; see the [acceptance report](docs/m1-offline-ingestion-acceptance.md). The four-day live pilot is accepted; Silver/Gold modeling, dbt, graph, dashboard and MCP remain incomplete.
 
 ---
 

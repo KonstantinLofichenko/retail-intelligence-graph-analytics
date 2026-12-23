@@ -1,6 +1,6 @@
 # M1.1 — Architecture and ingestion design
 
-Design date: 2026-12-21. **Status: M1.2 ClickHouse and M1.3a offline ingestion implemented; no live source extraction performed.** Inputs: [project context](../PROJECT_CONTEXT.md), [README](../README.md), [accepted M0 source decision](../reports/m0-source-selection.md) and [final assessment](../reports/google-merchandise-m0-assessment.md). Decisions below are recommendations unless already accepted at M0. No proprietary Tie code or models are used.
+Design date: 2026-12-21. **Status: M1.2/M1.3a implemented; the M1.3b four-day pilot is accepted with 9,918 sessions. No full backfill authorized.** Inputs: [project context](../PROJECT_CONTEXT.md), [README](../README.md), [accepted M0 source decision](../reports/m0-source-selection.md) and [final assessment](../reports/google-merchandise-m0-assessment.md). Decisions below are recommendations unless already accepted at M0. No proprietary Tie code or models are used.
 
 ## 1. Design boundaries and decisions
 
@@ -195,3 +195,6 @@ Unresolved before implementation: acceptance or refresh of the exact baseline pa
 M1.1 changed documentation only; M1.2 now adds Compose, the dedicated bridge/volumes and empty ClickHouse databases. See [ClickHouse operations](m1-clickhouse-operations.md) for implemented scope and verification. No dbt project, DAG, GCP resource, extraction artifact or proprietary integration has been created. No live BigQuery query or source transfer was performed; M0 accounting is unchanged. No commit was made.
 
 M1.3a finalization: the offline pipeline is completed and tested; [acceptance and M1.3b gates](m1-offline-ingestion-acceptance.md) distinguish implemented guarantees from future live certification. No source extraction approval follows from this status.
+
+
+M1.3b update: [readiness](m1-live-pilot-readiness.md) and [pilot acceptance](m1-live-pilot-acceptance.md) supersede earlier no-live status and entry gates. Source data and operational evidence remain private.

@@ -150,7 +150,10 @@ PILOT_TABLES = {'ga_sessions_' + day for day in ('20160808', '20170630', '201707
 
 class PilotSource:
     """One locked, durable budget across all days, attempts and metadata responses."""
-    def __init__(self, source, root, limit):
+    def __init__(self, source, root, limit, response_limit=16*2**20):
+        if not 0 < limit <= 2**31 or not 0 < response_limit <= 64*2**20:
+            raise IngestionError('Invalid pilot/response ceiling')
+        self.response_limit = response_limit
         self.source, self.path = source, root / 'transfer-budget.json'
         if not self.path.exists() and (any(root.glob('*/manifest.json')) or any(root.glob('transfer-*.json.gz'))):
             raise IngestionError('Shared budget missing beside pilot evidence; refusing reset')
@@ -175,13 +178,13 @@ class PilotSource:
             raise IngestionError('Shared pilot transfer budget exhausted')
         self.state['pending'] = 'transfer-' + uuid.uuid4().hex + '.json.gz'
         atomic(self.path, self.state)  # Crash/exception reserves all remaining bytes.
-        self.source.response_limit = remaining
+        self.source.response_limit = min(remaining, self.response_limit)
         raw = function()
         atomic(self.path.parent / self.state['pending'], dict(sha256=sha(raw), response=base64.b64encode(raw).decode()))
         self.state['used'] += len(raw)
         self.state['pending'] = False
         atomic(self.path, self.state)
-        if len(raw) >= remaining:
+        if len(raw) >= min(remaining, self.response_limit):
             raise IngestionError('Transfer ceiling reached; do not assume response completeness')
         return raw
 
@@ -193,7 +196,7 @@ class PilotSource:
         return self.fetch(lambda: self.source.page(token, size))
 
 
-def extract(source, directory, table, page_size=1000, max_bytes=2**31):
+def extract(source, directory, table, page_size=1000, max_bytes=2**31, response_limit=16*2**20):
     if table not in PILOT_TABLES:
         raise IngestionError('Only the four pilot days are allowed')
     with locked(directory.parent):
@@ -204,7 +207,7 @@ def extract(source, directory, table, page_size=1000, max_bytes=2**31):
                 raise IngestionError('Completed attempt specification mismatch')
             validate_artifacts(directory, read(manifest))
             return read(manifest)
-        return _extract(PilotSource(source, directory.parent, max_bytes), directory, table, page_size)
+        return _extract(PilotSource(source, directory.parent, max_bytes, response_limit), directory, table, page_size)
 
 
 def _extract(source, directory, table, page_size=1000):
@@ -324,6 +327,40 @@ class ClickHouseSink:
 
     def ensure(self):
         self.query(DDL)
+        self.validate_schema()
+
+    def validate_schema(self):
+        columns = json.loads(self.query('DESCRIBE TABLE bronze.ga_sessions_raw FORMAT JSON'))['data']
+        expected = [('source_table','String'),('source_date','Date'),('source_fingerprint','String'),
+                    ('schema_hash','String'),('attempt_id','String'),('row_number','UInt64'),
+                    ('page_number','UInt64'),('row_in_page','UInt64'),('payload','String'),
+                    ('wire_row','String'),('payload_hash','String'),('loaded_at',"DateTime64(6, 'UTC')")]
+        if [(c['name'],c['type']) for c in columns] != expected or any(c.get('default_type') for c in columns):
+            raise IngestionError('Existing Bronze schema incompatible; no automatic migration')
+        info = json.loads(self.query("SELECT engine,partition_key,sorting_key FROM system.tables WHERE database='bronze' AND name='ga_sessions_raw' FORMAT JSON"))['data']
+        clean = lambda v: v.replace(' ', '').replace('tuple(', '(')
+        if len(info)!=1 or info[0]['engine']!='MergeTree' or clean(info[0]['partition_key'])!='toYYYYMM(source_date)' or clean(info[0]['sorting_key']) not in ('(source_date,attempt_id,row_number)','source_date,attempt_id,row_number'):
+            raise IngestionError('Existing Bronze engine/keys incompatible')
+
+    def raw_count(self):
+        exists = int(self.query("EXISTS TABLE bronze.ga_sessions_raw").strip())
+        return self.total_all() if exists else 0
+
+    def total_all(self):
+        return int(self.query('SELECT count() FROM bronze.ga_sessions_raw').strip())
+
+    def publication(self):
+        if int(self.query('EXISTS TABLE bronze.ga_sessions_active').strip()) == 0:
+            return None
+        ddl = self.query('SHOW CREATE TABLE bronze.ga_sessions_active FORMAT TSVRaw').decode()
+        pairs = re.findall(r"'(ga_sessions_[0-9]{8})'\s*,\s*'([a-f0-9]{32})'", ddl)
+        mapping = dict(pairs)
+        if not pairs and re.search(r'WHERE\s+0(?:\s|$)',ddl):
+            return {}
+        if not pairs or len(mapping)!=len(pairs):
+            raise IngestionError('Unrecognized server publication definition')
+        validate_mapping(mapping)
+        return mapping
 
     def existing(self, attempt, first, last):
         query = ("SELECT row_number, payload_hash, lower(hex(SHA256(payload))) actual_hash, count() n FROM bronze.ga_sessions_raw "
@@ -336,8 +373,8 @@ class ClickHouseSink:
             if table not in PILOT_TABLES or not re.fullmatch(r'[a-f0-9]{32}', attempt):
                 raise IngestionError('Invalid publication identity')
         pairs = ','.join("('%s','%s')" % item for item in sorted(mapping.items()))
-        self.query('CREATE OR REPLACE VIEW bronze.ga_sessions_active AS SELECT * '
-                   'FROM bronze.ga_sessions_raw WHERE (source_table,attempt_id) IN (' + pairs + ')')
+        select = 'SELECT * FROM bronze.ga_sessions_raw WHERE (source_table,attempt_id) IN (' + pairs + ')'
+        self.query('CREATE OR REPLACE VIEW bronze.ga_sessions_active SQL SECURITY DEFINER AS ' + select)
 
     def total(self, attempt):
         return int(self.query("SELECT count() FROM bronze.ga_sessions_raw WHERE attempt_id='" + attempt + "'").strip())
@@ -347,25 +384,69 @@ class ClickHouseSink:
                    b'\n'.join(encoded(r) for r in rows))
 
 
+def validate_mapping(mapping):
+    if not isinstance(mapping, dict) or any(t not in PILOT_TABLES or not isinstance(a,str) or not re.fullmatch(r'[a-f0-9]{32}', a) for t,a in mapping.items()):
+        raise IngestionError('Invalid publication mapping')
+
+def verify_mapping(sink, root, mapping):
+    validate_mapping(mapping)
+    for table, attempt in mapping.items():
+        directory = root / attempt
+        if read(directory / 'manifest.json')['table'] != table:
+            raise IngestionError('Mapping/manifest source mismatch')
+        _load(sink, directory, verify_only=True)
+
+def recover_publication(sink, root):
+    with locked(root):
+        mapping = sink.publication()
+        if mapping is None:
+            raise IngestionError('No recognized server mapping to recover; manual restore required')
+        verify_mapping(sink, root, mapping)
+        path = root / 'publication.json'
+        if path.exists():
+            # Preserve corrupt/original bytes, not just parsed JSON.
+            backup = root / ('publication-backup-' + uuid.uuid4().hex + '.json.gz')
+            atomic(backup, {'original_b64':base64.b64encode(path.read_bytes()).decode()})
+        atomic(path, {'active':mapping})
+        return mapping
+
 def load(sink, directory):
     with locked(directory.parent):
         journal = directory.parent / 'publication.json'
-        catalog = read(journal) if journal.exists() else {'active': {}}
+        server = sink.publication()
+        if journal.exists():
+            catalog = read(journal)
+            if not isinstance(catalog,dict) or 'active' not in catalog or set(catalog)-{'active','pending'}:
+                raise IngestionError('Corrupt publication journal; explicit recovery required')
+            validate_mapping(catalog['active'])
+        else:
+            if server is not None or sink.raw_count():
+                raise IngestionError('Missing publication journal beside server evidence; explicit recovery required')
+            catalog = {'active':{}}
+            atomic(journal,catalog)
         if catalog.get('pending'):
+            validate_mapping(catalog['pending'])
+            if (server or {}) not in (catalog['active'],catalog['pending']):
+                raise IngestionError('Publication server/journal divergence')
+            verify_mapping(sink, directory.parent, catalog['pending'])
             sink.publish(catalog['pending'])
-            catalog = {'active': catalog['pending']}
-            atomic(journal, catalog)
-        count = _load(sink, directory)
+            catalog = {'active':catalog['pending']}
+            atomic(journal,catalog)
+        elif (server or {}) != catalog['active']:
+            raise IngestionError('Publication server/journal divergence')
+        count = _load(sink,directory)
         state = read(directory / 'manifest.json')
         mapping = dict(catalog['active'])
         mapping[state['table']] = state['attempt_id']
-        atomic(journal, {'active': catalog['active'], 'pending': mapping})
-        sink.publish(mapping)  # Atomic view replacement: readers see old or validated new attempts.
-        atomic(journal, {'active': mapping})
+        atomic(journal,{'active':catalog['active'],'pending':mapping})
+        sink.publish(mapping)
+        if sink.publication()!=mapping:
+            raise IngestionError('Publication acknowledgement mismatch')
+        atomic(journal,{'active':mapping})
         return count
 
 
-def _load(sink, directory):
+def _load(sink, directory, verify_only=False):
     with locked(directory):
         state = read(directory / 'manifest.json')
         if state['state'] != 'COMPLETE':
@@ -374,7 +455,7 @@ def _load(sink, directory):
             raise IngestionError('Invalid attempt ID')
         validate_artifacts(directory, state)
         schema = read(directory / 'schema.json')['fields']
-        sink.ensure()
+        sink.validate_schema() if verify_only else sink.ensure()
         number = 0
         for page_number, entry in enumerate(state['pages']):
             _, page = response(read(directory / entry['file']), entry['request_token'])
@@ -401,6 +482,8 @@ def _load(sink, directory):
                 seen.add(key)
             missing = [row for row in batch if row['row_number'] not in seen]
             if missing:
+                if verify_only:
+                    raise IngestionError('Recovery requires already complete stored rows')
                 sink.insert(missing)
             verified = sink.existing(state['attempt_id'], batch[0]['row_number'], batch[-1]['row_number'])
             if sorted((int(r['row_number']), r['payload_hash'], r['actual_hash'], int(r['n'])) for r in verified) != sorted(
@@ -412,12 +495,12 @@ def _load(sink, directory):
             raise IngestionError('Unexpected attempt-wide Bronze row count')
         atomic(directory / 'load-checkpoint.json', dict(attempt_id=state['attempt_id'],
                verified_through=number, state='LOADED', rows=number))
-        return number  # Not an active-snapshot publication or Silver build.
+        return number
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['extract', 'load'])
+    parser.add_argument('command', choices=['extract', 'load', 'recover-publication'])
     parser.add_argument('--attempt', required=True, help='32 lowercase hex characters; reuse to resume')
     parser.add_argument('--table', default='ga_sessions_20170630')
     parser.add_argument('--fixture-dir', type=Path)
@@ -425,6 +508,7 @@ def main(argv=None):
     parser.add_argument('--token-file', type=Path)
     parser.add_argument('--client-config', type=Path)
     parser.add_argument('--page-size', type=int, default=1000)
+    parser.add_argument('--max-response-bytes', type=int, default=16*2**20)
     parser.add_argument('--max-bytes', type=int, default=2**31)
     args = parser.parse_args(argv)
     if not re.fullmatch(r'[a-f0-9]{32}', args.attempt):
@@ -434,7 +518,7 @@ def main(argv=None):
     date = dt.datetime.strptime(args.table[-8:], '%Y%m%d').date()
     if not dt.date(2016, 8, 1) <= date <= dt.date(2017, 8, 1):
         parser.error('Date outside approved source window')
-    if not 1 <= args.page_size <= 1000 or args.max_bytes <= 0:
+    if not 1 <= args.page_size <= 1000 or not 0 < args.max_bytes <= 2**31 or not 1 <= args.max_response_bytes <= 64*2**20:
         parser.error('Invalid page/byte ceiling')
     directory = Path(__file__).resolve().parents[1] / 'private' / 'ingestion' / args.attempt
     if args.command == 'extract':
@@ -444,15 +528,18 @@ def main(argv=None):
             source = BigQuerySource(args.table, args.token_file)
         else:
             parser.error('Offline by default: provide --fixture-dir; network needs explicit opt-in and token file')
-        result = extract(source, directory, args.table, args.page_size, args.max_bytes)
+        result = extract(source, directory, args.table, args.page_size, args.max_bytes, args.max_response_bytes)
         print('Landing state:', result['state'], 'rows:', result['rows'])
     else:
         if not args.allow_network or not args.client_config:
             parser.error('Loading requires explicit network opt-in and private client config')
         import xml.etree.ElementTree as ET
         config = ET.parse(args.client_config).getroot()
-        print('Verified Bronze rows:', load(ClickHouseSink('http://127.0.0.1:28123',
-              config.findtext('user'), config.findtext('password')), directory))
+        sink = ClickHouseSink('http://127.0.0.1:28123', config.findtext('user'), config.findtext('password'))
+        if args.command == 'recover-publication':
+            print('Recovered validated source days:', len(recover_publication(sink,directory.parent)))
+        else:
+            print('Verified Bronze rows:',load(sink,directory))
 
 
 if __name__ == '__main__':

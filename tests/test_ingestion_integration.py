@@ -19,7 +19,7 @@ class LocalClickHouseIntegration(unittest.TestCase):
                 pass
 
             def query(self, query, data=b''):
-                query = query.replace('bronze.ga_sessions_', database + '.ga_sessions_')
+                query = query.replace('bronze.ga_sessions_', database + '.ga_sessions_').replace("database='bronze'", "database='"+database+"'")
                 result = subprocess.run(['docker', 'compose', '-f', 'compose.yaml', '-p',
                     'retail-intelligence', 'exec', '-T', 'clickhouse', 'clickhouse-client',
                     '--config-file=/run/secrets/clickhouse_client', '--query', query],
